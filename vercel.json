@@ -10,8 +10,8 @@
       "destination": "/static/$1"
     },
     {
-      "source": "/(.*)",
-      "destination": "/static/index.html"
+      "source": "/",
+      "destination": "/index.html"
     }
   ]
 }

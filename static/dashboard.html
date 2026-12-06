@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ReviewSense — E-Commerce Sentiment Intelligence</title>
+  <link rel="icon" type="image/png" href="/static/images/logo.png">
+  <link rel="preload" href="/static/vendor/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/vendor/chart.min.js" defer></script>
+  <link rel="stylesheet" href="/static/workspace.css">
+</head>
+<body class="workspace">
+<a href="#workspace-main" class="skip-work">Skip to workspace</a>
+<aside class="side" id="side">
+<a href="/" class="side-brand" aria-label="ReviewSense introduction"><img src="/static/images/logo.png" alt="" width="36" height="36"><span>ReviewSense</span></a>
+<nav aria-label="Dashboard sections"><a href="#overview" title="Overview" aria-label="Overview" data-nav="overview"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z"/></svg><span>Overview</span></a>
+<a href="#upload" title="Upload" aria-label="Upload" data-nav="upload"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><span>Upload</span></a>
+<a href="#sentiment" title="Sentiment" aria-label="Sentiment" data-nav="sentiment"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4z M7 9h10 M7 13h6"/></svg><span>Sentiment</span></a>
+<a href="#aspects" title="Aspects" aria-label="Aspects" data-nav="aspects"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h8l10 10-7 7L3 10z M7 7h1"/></svg><span>Aspects</span></a>
+<a href="#trends" title="Trends" aria-label="Trends" data-nav="trends"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v17h18 M6 15l4-5 4 2 6-7"/></svg><span>Trends</span></a>
+<a href="#insights" title="Insights" aria-label="Insights" data-nav="insights"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 16c0-2-3-4-3-7a7 7 0 0 1 14 0c0 3-3 5-3 7z M9 20h6"/></svg><span>Insights</span></a>
+<a href="#explorer" title="Review explorer" aria-label="Review explorer" data-nav="explorer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14 M15 15l6 6"/></svg><span>Review explorer</span></a>
+<a href="#reports" title="Reports" aria-label="Reports" data-nav="reports"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5z M14 2v6h5 M8 13h8 M8 17h6"/></svg><span>Reports</span></a>
+</nav>
+<a class="side-home" href="/" aria-label="Back to introduction">↗ <span>Back to introduction</span></a>
+</aside>
+<div class="workspace-body">
+<header class="workspace-bar"><button type="button" id="side-toggle" aria-controls="side" aria-label="Toggle sidebar">☰</button><span>Workspace</span><span aria-hidden="true">/</span><strong id="breadcrumb">Overview</strong><span class="dataset-name" id="dataset-name" role="status">Loading dataset…</span></header>
+<main id="workspace-main" tabindex="-1"><div class="view-heading"><h1 id="view-title">Overview</h1><a class="btn btn-primary" id="upload-link" href="#upload">Upload dataset <span aria-hidden="true">↗</span></a></div>
+<p id="workspace-status" role="status"></p><div class="view" data-view="overview" hidden>    <section class="summary-cards-grid" id="summary-cards">
+      <div class="stat-card" style="--stagger: 1">
+        <div class="stat-icon icon-purple">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Total Reviews</span>
+          <span class="stat-value counter-value" id="card-total-reviews">—</span>
+          <span class="stat-sub">Analyzed reviews</span>
+        </div>
+      </div>
+
+      <button type="button" data-sentiment="positive" title="Explore positive reviews" class="stat-card" style="--stagger: 2">
+        <div class="stat-icon icon-green">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Positive Sentiment</span>
+          <span class="stat-value text-green counter-value" id="card-pct-positive">—</span>
+          <span class="stat-sub" id="card-count-positive">—</span>
+        </div>
+      </button>
+
+      <button type="button" data-sentiment="neutral" title="Explore neutral reviews" class="stat-card" style="--stagger: 3">
+        <div class="stat-icon icon-indigo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="8" y1="15" x2="16" y2="15"></line><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Neutral Sentiment</span>
+          <span class="stat-value text-indigo counter-value" id="card-pct-neutral">—</span>
+          <span class="stat-sub" id="card-count-neutral">—</span>
+        </div>
+      </button>
+
+      <button type="button" data-sentiment="negative" title="Explore negative reviews" class="stat-card" style="--stagger: 4">
+        <div class="stat-icon icon-red">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><path d="M16 16s-1.5-2-4-2-4 2-4 2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Negative Sentiment</span>
+          <span class="stat-value text-red counter-value" id="card-pct-negative">—</span>
+          <span class="stat-sub" id="card-count-negative">—</span>
+        </div>
+      </button>
+
+      <div class="stat-card" id="card-rating-wrapper" style="--stagger: 5">
+        <div class="stat-icon icon-amber">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-label">Average Star Rating</span>
+          <span class="stat-value text-amber counter-value" id="card-avg-rating">—</span>
+          <span class="stat-sub">From customer ratings</span>
+        </div>
+      </div>
+      <div class="stat-card" title="Positive share minus negative share, from −100 to +100">
+        <div class="stat-icon icon-purple" aria-hidden="true">±</div>
+        <div class="stat-info"><span class="stat-label">Net sentiment</span>
+        <span id="net-sentiment" class="stat-value">—</span><span class="stat-sub">Positive % − negative %</span></div>
+      </div>
+    </section><div class="charts-grid">        <div class="chart-box" id="chart-box-sentiment">
+          <div class="chart-header">
+            <h4 class="chart-title">Sentiment Distribution</h4>
+
+          </div>
+          <div class="chart-canvas-container donut-container">
+            <canvas id="chart-sentiment-dist" role="img" aria-label="Sentiment distribution" aria-describedby="takeaway-sentiment-dist"></canvas>
+          </div>
+          <div class="chart-takeaway" id="takeaway-sentiment-dist">Loading takeaway...</div>
+        </div>
+        <div class="chart-box" id="chart-box-rating">
+          <div class="chart-header">
+            <h4 class="chart-title">Customer Rating Distribution</h4>
+
+          </div>
+          <div class="chart-canvas-container">
+            <canvas id="chart-rating"></canvas>
+          </div>
+          <div class="chart-takeaway" id="takeaway-rating">Loading takeaway...</div>
+        </div></div></div>
+<div class="view" data-view="upload" hidden>    <section class="section-card upload-section" id="upload-reviews" aria-labelledby="upload-title">
+      <div class="upload-toolbar"><button id="btn-sample-data" aria-label="Use sample dataset" class="btn btn-secondary" title="Reload built-in 1,000 product reviews">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>
+          <span class="action-wide">Use sample dataset</span><span class="action-short" aria-hidden="true">Sample</span>
+        </button></div><div class="upload-dropzone" id="dropzone">
+        <div class="dropzone-content">
+          <div class="upload-icon-circle">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path>
+              <path d="M12 12v9"></path>
+              <path d="m16 16-4-4-4 4"></path>
+            </svg>
+          </div>
+          <div class="upload-text-group">
+            <h3 class="upload-heading" id="upload-title">Upload your review dataset</h3>
+            <p class="upload-desc">Drag and drop a CSV, TSV, or XLSX file here.</p>
+            <span class="upload-subtext">Up to 32 MB, 100,000 rows, 128 columns, and 2 million cells.</span>
+            <button type="button" class="btn btn-secondary" id="btn-browse">Browse files</button>
+            <input type="file" id="file-input" accept=".csv,.tsv,.xlsx" hidden>
+          </div>
+        </div>
+        <progress id="upload-progress" class="upload-progress" aria-label="Dataset upload progress" hidden></progress>
+      </div>
+
+      <!-- Active File & Data Cleaning Bar -->
+      <div class="file-status-strip" id="file-status-bar">
+        <div class="status-left">
+          <div class="pulse-indicator">
+            <span class="pulse-dot"></span>
+            <span class="dataset-badge" id="active-file-badge">No dataset selected</span>
+          </div>
+          <span class="status-text" id="cleaning-summary-text" role="status"></span>
+        </div>
+        <div class="status-right">
+          <button id="btn-toggle-columns" class="btn-text">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <span>Detected Columns</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Detected Columns Configuration Box (collapsible) -->
+      <div class="detected-columns-box" id="columns-config-box">
+        <div class="columns-config-header">
+          <div>
+            <h4 class="config-title">Automatic Column Detection</h4>
+            <p class="config-subtitle">ReviewSense identified the following schema. Check the review text column and adjust the mappings before analysis.</p>
+          </div>
+          <button id="btn-rerun-analysis" class="btn btn-sm btn-primary">
+Analyze reviews
+          </button>
+        </div>
+        <div class="columns-grid" id="columns-mapping-fields">
+          <!-- Populated by JS -->
+        </div>
+        <div id="upload-preview" class="upload-preview" hidden>
+          <div class="upload-preview-options">
+            <p id="upload-preview-summary"></p>
+            <button id="btn-remove-file" class="btn btn-outline btn-sm" type="button">Remove selected file</button>
+            <label for="analysis-engine">Sentiment engine</label>
+            <select id="analysis-engine">
+              <option value="fast">Fast · English keyword matching</option>
+              <option value="auto">Transformer when available · slower</option>
+            </select>
+          </div>
+          <div class="table-responsive upload-preview-table" tabindex="0" aria-label="Dataset preview">
+            <table class="data-table">
+              <thead><tr id="upload-preview-head"></tr></thead>
+              <tbody id="upload-preview-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section></div>
+<div class="view" data-view="sentiment" hidden><section class="sentiment-summary section-card"><h2>Sentiment comparison</h2><div id="sentiment-bars"></div></section>    <section class="section-card single-review-section">
+      <div class="single-review-grid">
+        <div class="single-review-left">
+
+          <h3 class="section-title">Try a Review</h3>
+          <p class="section-desc">Type or paste any product review below to test sentiment analysis.</p>
+
+          <div class="single-review-input-group">
+            <input type="text" id="single-review-text" placeholder="e.g., Battery life is remarkable, lasted two whole days on a single charge!" value="Sound quality is crisp and bass is punchy. Truly exceeded my expectations!">
+            <button id="btn-predict-single" class="btn btn-primary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              <span>Analyze</span>
+            </button>
+          </div>
+
+          <div class="single-review-result" id="single-result-box" hidden>
+            <div class="result-badge-wrap">
+              <span class="sentiment-badge badge-positive" id="single-sentiment-badge">POSITIVE</span>
+              <span class="confidence-text" id="single-confidence-text">Confidence: 98.4%</span>
+            </div>
+            <div class="sentiment-meter-bar">
+              <div class="meter-fill meter-positive" id="meter-pos" style="width: 98.4%;" title="Positive"></div>
+              <div class="meter-fill meter-neutral" id="meter-neu" style="width: 1.2%;" title="Neutral"></div>
+              <div class="meter-fill meter-negative" id="meter-neg" style="width: 0.4%;" title="Negative"></div>
+            </div>
+            <div class="meter-legend">
+              <span>Positive: <strong id="score-pos">98.4%</strong></span>
+              <span>Neutral: <strong id="score-neu">1.2%</strong></span>
+              <span>Negative: <strong id="score-neg">0.4%</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Gauge Visualizer (Inspired by Logo) -->
+        <div class="single-review-right">
+          <div class="gauge-card">
+            <div class="gauge-title-label">Sentiment Dial</div>
+            <div class="gauge-wrapper">
+              <svg class="gauge-svg" viewBox="0 0 200 120">
+                <!-- Background Arc -->
+                <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="16" stroke-linecap="round"/>
+                <!-- Colored Arc: Negative (Red), Neutral (Yellow), Positive (Green) -->
+                <path d="M 20 100 A 80 80 0 0 1 65 37" fill="none" stroke="#f43f5e" stroke-width="16" stroke-linecap="round" opacity="0.9"/>
+                <path d="M 68 35 A 80 80 0 0 1 132 35" fill="none" stroke="#fbbf24" stroke-width="16" opacity="0.9"/>
+                <path d="M 135 37 A 80 80 0 0 1 180 100" fill="none" stroke="#10b981" stroke-width="16" stroke-linecap="round" opacity="0.9"/>
+
+                <!-- Gauge Needle -->
+                <g id="gauge-needle-group" visibility="hidden" style="transform-origin: 100px 100px; transform: rotate(50deg); transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);">
+                  <line x1="100" y1="100" x2="100" y2="35" stroke="#ffffff" stroke-width="3" stroke-linecap="round" filter="drop-shadow(0 0 4px #a855f7)"/>
+                  <circle cx="100" cy="100" r="7" fill="#a855f7"/>
+                  <circle cx="100" cy="100" r="3" fill="#ffffff"/>
+                </g>
+              </svg>
+            </div>
+            <div class="gauge-icons">
+              <span class="gauge-face">Negative</span>
+              <span class="gauge-face">Neutral</span>
+              <span class="gauge-face">Positive</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section><div class="charts-grid">        <div class="chart-box" id="chart-box-categorical-0">
+          <div class="chart-header">
+            <h4 class="chart-title" id="title-cat-0">Sentiment by Platform / Channel</h4>
+
+          </div>
+          <div class="chart-canvas-container">
+            <canvas id="chart-cat-0"></canvas>
+          </div>
+          <div class="chart-takeaway" id="takeaway-cat-0">Loading takeaway...</div>
+        </div>
+        <div class="chart-box" id="chart-box-categorical-1">
+          <div class="chart-header">
+            <h4 class="chart-title" id="title-cat-1">Sentiment by Product Category</h4>
+
+          </div>
+          <div class="chart-canvas-container">
+            <canvas id="chart-cat-1"></canvas>
+          </div>
+          <div class="chart-takeaway" id="takeaway-cat-1">Loading takeaway...</div>
+        </div>
+
+        <div class="chart-box" id="chart-box-confusion">
+          <div class="chart-header">
+            <h4 class="chart-title">Model Accuracy & Confusion Matrix</h4>
+            <span class="chart-badge" id="confusion-acc-badge">—</span>
+          </div>
+          <div class="confusion-container" id="confusion-render-area">
+            <!-- Rendered by JS -->
+          </div>
+          <div class="chart-takeaway" id="takeaway-confusion">Loading takeaway...</div>
+        </div></div></div>
+<div class="view" id="aspect-panel" data-view="aspects" hidden>
+<section class="section-card aspect-card"><h2>Aspect sentiment</h2>
+<p>Choose a feature to see what reviewers liked or disliked. English rules identify named features and score the wording around each one. A review can contain several mentions.</p>
+<div id="aspect-choices" class="aspect-options" role="group" aria-label="Choose an aspect"></div>
+<p id="aspect-empty" hidden>No supported aspect names were found in these reviews.</p></section>
+<section id="aspect-detail" class="section-card aspect-card" hidden><div class="aspect-heading"><h2 id="aspect-title"></h2><span id="aspect-count"></span></div>
+<div id="aspect-filters" class="aspect-options" role="group" aria-label="Aspect sentiment"></div>
+<p>The highlighted passage is the evidence for this label. Each quote shows the original review.</p>
+<div id="aspect-evidence"></div>
+<div class="aspect-pages"><button id="aspect-prev" class="btn btn-secondary">Previous</button><span id="aspect-status" role="status"></span><button id="aspect-next" class="btn btn-secondary">Next</button></div>
+</section></div>
+<div class="view" data-view="trends" hidden><p class="view-note" id="trend-note" hidden>To see sentiment over time, map a date column with at least six dated reviews in <a href="#upload">Upload</a>.</p><div class="charts-grid">        <div class="chart-box full-width-chart" id="chart-box-trend">
+          <div class="chart-header">
+            <h4 class="chart-title">Sentiment Trajectory Over Time</h4>
+
+          </div>
+          <div class="chart-canvas-container line-container">
+            <canvas id="chart-trend"></canvas>
+          </div>
+          <div class="chart-takeaway" id="takeaway-trend">Loading takeaway...</div>
+        </div>
+        <div class="chart-box" id="chart-box-top-categories">
+          <div class="chart-header">
+            <h4 class="chart-title">Top Categories (Praise vs Complaints)</h4>
+
+          </div>
+          <div class="chart-canvas-container">
+            <canvas id="chart-top-categories"></canvas>
+          </div>
+          <div class="chart-takeaway" id="takeaway-top-categories">Loading takeaway...</div>
+        </div>
+        <div class="chart-box" id="chart-box-numeric">
+          <div class="chart-header">
+            <h4 class="chart-title" id="title-numeric">Numeric Metrics vs Sentiment</h4>
+
+          </div>
+          <div class="chart-canvas-container">
+            <canvas id="chart-numeric"></canvas>
+          </div>
+          <div class="chart-takeaway" id="takeaway-numeric">Loading takeaway...</div>
+        </div>
+        <div class="chart-box" id="chart-box-heatmap">
+          <div class="chart-header">
+            <h4 class="chart-title" id="title-heatmap">Negative Reviews Heatmap</h4>
+
+          </div>
+          <div class="heatmap-container" id="heatmap-render-area">
+            <!-- Rendered by JS -->
+          </div>
+          <div class="chart-takeaway" id="takeaway-heatmap">Loading takeaway...</div>
+        </div></div></div>
+<div class="view" data-view="insights" hidden><div class="chart-box" id="chart-box-keywords">
+          <div class="chart-header">
+            <h4 class="chart-title">Common praise and complaints</h4>
+
+          </div>
+          <div class="keywords-columns">
+            <div class="keyword-subcol">
+              <span class="keyword-subhead text-green">Top Praises</span>
+              <div class="tags-list" id="praises-tag-list"></div>
+            </div>
+            <div class="keyword-subcol">
+              <span class="keyword-subhead text-red">Top Complaints</span>
+              <div class="tags-list" id="complaints-tag-list"></div>
+            </div>
+          </div>
+          <div class="chart-takeaway" id="takeaway-keywords">Loading takeaway...</div>
+        </div>    <section class="section-card ai-insights-card">
+      <div class="ai-header">
+        <div class="ai-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>
+        </div>
+        <div>
+
+          <h3 class="ai-title">AI Executive Insights & Recommendations</h3>
+          <p class="ai-subtitle">Findings and suggested actions based on the selected dataset.</p>
+        </div>
+      </div>
+
+      <div class="ai-body">
+        <div class="insight-sentence-box">
+          <p id="insight-overall-sentence" class="highlight-sentence">Analyzing reviews...</p>
+        </div>
+
+        <div class="insights-grid">
+          <div class="insight-col">
+            <h5 class="insight-col-title">Performance Outliers</h5>
+            <div class="insight-item">
+              <span class="item-label">Highest Performing Channel/Segment:</span>
+              <span class="item-val text-green" id="insight-best-performer">—</span>
+            </div>
+            <div class="insight-item">
+              <span class="item-label">Area Requiring Attention:</span>
+              <span class="item-val text-red" id="insight-worst-performer">—</span>
+            </div>
+            <div class="insight-item">
+              <span class="item-label">Ground-Truth Label Alignment:</span>
+              <span class="item-val text-slate" id="insight-label-mismatch">—</span>
+            </div>
+          </div>
+
+          <div class="insight-col">
+            <h5 class="insight-col-title">Frequent Signals</h5>
+            <div class="insight-item">
+              <span class="item-label">Key Customer Praises:</span>
+              <span class="item-val" id="insight-top-praises">—</span>
+            </div>
+            <div class="insight-item">
+              <span class="item-label">Key Customer Complaints:</span>
+              <span class="item-val" id="insight-top-complaints">—</span>
+            </div>
+          </div>
+
+          <div class="insight-col col-recommendations">
+            <h5 class="insight-col-title">Actionable Seller Recommendations</h5>
+            <ul class="recommendation-list" id="insight-recommendations-list">
+              <li>Reviewing seller action items...</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section></div>
+<div class="view" data-view="explorer" hidden>    <section class="section-card table-section">
+      <div class="table-header">
+        <div>
+
+
+          <p class="section-desc">Search, filter, and inspect reviews with predicted sentiments and model confidence scores.</p>
+        </div>
+
+        <div class="table-controls">
+          <div class="search-input-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="table-search" aria-label="Search reviews" placeholder="Search reviews...">
+          </div>
+
+          <div class="filter-select-wrap">
+            <select aria-label="Filter by sentiment" id="filter-sentiment">
+              <option value="all">All Sentiments</option>
+              <option value="positive">Positive</option>
+              <option value="neutral">Neutral</option>
+              <option value="negative">Negative</option>
+            </select>
+          </div>
+
+          <div class="filter-select-wrap" id="category-filter-wrap">
+            <select aria-label="Filter by segment" id="filter-category">
+              <option value="all">All Segments</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="reviews-table" id="reviews-table">
+          <thead>
+            <tr id="table-head-row">
+              <th>#</th>
+              <th>Review</th>
+              <th>Predicted Sentiment</th>
+              <th>Confidence</th>
+              <!-- Dynamic extra columns -->
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <tr>
+              <td colspan="6" class="text-center py-4">Loading review records...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      <div class="pagination-bar">
+        <div class="pagination-info" id="pagination-info">Loading reviews…</div>
+        <div class="pagination-buttons">
+          <button id="btn-page-prev" class="btn btn-sm btn-outline">Previous</button>
+          <span class="page-current" id="page-indicator"></span>
+          <button id="btn-page-next" class="btn btn-sm btn-outline">Next</button>
+        </div>
+      </div>
+    </section></div>
+<div class="view" data-view="reports" hidden><div class="report-actions"><button id="btn-export-csv" aria-label="Export CSV" class="btn btn-primary" title="Export analyzed reviews as CSV">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span class="action-wide">Export CSV</span><span class="action-short" aria-hidden="true">CSV</span>
+        </button><button id="btn-export-dashboard" aria-label="Export report" class="btn btn-outline" title="Export report snapshot image">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+          <span class="action-wide">Export report</span><span class="action-short" aria-hidden="true">Report</span>
+        </button><button id="print-report" class="btn btn-secondary">Print / Save PDF</button></div>
+<article id="printable-dashboard" class="report-paper"><span class="report-brand">ReviewSense</span><h2>Customer review report</h2><p id="report-file"></p><div id="report-body"></div></article></div>
+</main></div>
+<script defer src="/static/aspects.js"></script><script defer src="/static/workspace.js"></script><script defer src="/static/app.js"></script>
+</body></html>

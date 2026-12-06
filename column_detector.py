@@ -38,14 +38,20 @@ CATEGORY_KEYWORDS = {
     ]
 }
 
+CATEGORY_PATTERNS = {
+    category: re.compile(r"\b(?:" + "|".join(map(re.escape, words)) + r")\b")
+    for category, words in CATEGORY_KEYWORDS.items()
+}
+
+
 def derive_category_from_text(text: str) -> str:
     """Derive rough product category from keywords in review text."""
     if not isinstance(text, str):
         return "General"
     t = text.lower()
     scores = {}
-    for cat, keywords in CATEGORY_KEYWORDS.items():
-        score = sum(1 for kw in keywords if re.search(r'\b' + re.escape(kw) + r'\b', t))
+    for cat, pattern in CATEGORY_PATTERNS.items():
+        score = len(set(pattern.findall(t)))
         if score > 0:
             scores[cat] = score
     if scores:
@@ -149,6 +155,7 @@ def detect_columns(df: pd.DataFrame) -> Dict[str, Any]:
     if avg_str_lens:
         sorted_by_len = sorted(avg_str_lens.items(), key=lambda x: x[1], reverse=True)
         # Avoid picking the label column as text column
+        sorted_by_len.sort(key=lambda item: bool(re.search(r"\b(review|comment|feedback|text|content|body)\b", re.sub(r"[_-]", " ", item[0]), re.I)), reverse=True)
         for c, _ in sorted_by_len:
             if c != label_col:
                 text_col = c

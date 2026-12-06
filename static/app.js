@@ -2,24 +2,27 @@
  * ReviewSense - Client Application Logic (Upgraded Executive Theme)
  */
 
-let currentSessionId = "sample";
-let currentDashboardData = null;
+let currentSessionId = null;
+let datasetBusy = false;
+let reviewRequest;
+let searchTimer;
 let currentDetectedCols = null;
 let currentUploadedId = null;
+let currentAnalysis = null;
 let currentAllColumns = [];
 
 // Chart.js instances registry
 let charts = {};
 
 // Table state
-let allTableRows = [];
-let filteredTableRows = [];
+let maxPage = 1;
 let currentPage = 1;
 const rowsPerPage = 10;
 
 // Setup Chart.js Global Dark Theme Defaults
 function configureChartDefaults() {
   if (typeof Chart === "undefined") return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) Chart.defaults.animation = false;
   Chart.defaults.color = "#94a3b8";
   Chart.defaults.font.family = "'Plus Jakarta Sans', -apple-system, sans-serif";
   Chart.defaults.font.size = 11;
@@ -38,7 +41,8 @@ function configureChartDefaults() {
 document.addEventListener("DOMContentLoaded", () => {
   configureChartDefaults();
   initEventListeners();
-  initScrollAnimations();
+  initWorkspace();
+  setDatasetBusy(false);
   loadSampleDataset();
 });
 
@@ -46,108 +50,6 @@ document.addEventListener("DOMContentLoaded", () => {
 // Scroll & Fluid Flow Animations
 // --------------------------------------------------------------------------
 
-function initScrollAnimations() {
-  const progressBar = document.getElementById("scroll-progress");
-  const header = document.querySelector(".app-header");
-
-  window.addEventListener("scroll", () => {
-    // Scroll progress bar
-    const winScroll = document.documentElement.scrollTop || document.body.scrollTop;
-    const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-    const scrolled = height > 0 ? (winScroll / height) * 100 : 0;
-    if (progressBar) progressBar.style.width = `${scrolled}%`;
-
-    // Header blur state
-    if (header) {
-      if (winScroll > 20) {
-        header.classList.add("scrolled");
-      } else {
-        header.classList.remove("scrolled");
-      }
-    }
-  });
-
-  // IntersectionObserver for scroll-reveal sections
-  const revealElements = document.querySelectorAll(".reveal-on-scroll");
-  const observer = new IntersectionObserver((entries, obs) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("revealed");
-        // Trigger counter animation if summary cards entered
-        if (entry.target.id === "summary-cards") {
-          triggerStatCounters();
-        }
-        obs.unobserve(entry.target);
-      }
-    });
-  }, {
-    threshold: 0.12,
-    rootMargin: "0px 0px -40px 0px"
-  });
-
-  revealElements.forEach(el => observer.observe(el));
-}
-
-function triggerStatCounters() {
-  if (!currentDashboardData || !currentDashboardData.summary_cards) return;
-  const cards = currentDashboardData.summary_cards;
-
-  animateNumber("card-total-reviews", 0, cards.total_reviews || 0, 1000, false);
-  animateNumber("card-pct-positive", 0, cards.pct_positive || 0, 1000, true);
-  animateNumber("card-pct-neutral", 0, cards.pct_neutral || 0, 1000, true);
-  animateNumber("card-pct-negative", 0, cards.pct_negative || 0, 1000, true);
-  if (cards.avg_rating) {
-    animateFloat("card-avg-rating", 0, cards.avg_rating, 1000, " / 5");
-  }
-}
-
-function animateNumber(elementId, start, end, duration, isPercentage = false) {
-  const el = document.getElementById(elementId);
-  if (!el) return;
-  const startTime = performance.now();
-
-  function update(currentTime) {
-    const elapsed = currentTime - startTime;
-    const progress = Math.min(elapsed / duration, 1);
-    const ease = 1 - Math.pow(1 - progress, 3); // cubic ease out
-    const currentVal = Math.round(start + (end - start) * ease);
-
-    el.textContent = isPercentage ? `${currentVal.toFixed(1)}%` : currentVal.toLocaleString();
-
-    if (progress < 1) {
-      requestAnimationFrame(update);
-    } else {
-      el.textContent = isPercentage ? `${end}%` : end.toLocaleString();
-    }
-  }
-
-  requestAnimationFrame(update);
-}
-
-function animateFloat(elementId, start, end, duration, suffix = "") {
-  const el = document.getElementById(elementId);
-  if (!el) return;
-  const startTime = performance.now();
-
-  function update(currentTime) {
-    const elapsed = currentTime - startTime;
-    const progress = Math.min(elapsed / duration, 1);
-    const ease = 1 - Math.pow(1 - progress, 3);
-    const currentVal = (start + (end - start) * ease).toFixed(2);
-
-    el.textContent = `${currentVal}${suffix}`;
-
-    if (progress < 1) {
-      requestAnimationFrame(update);
-    } else {
-      el.textContent = `${end}${suffix}`;
-    }
-  }
-
-  requestAnimationFrame(update);
-}
-
-// --------------------------------------------------------------------------
 // Event Listeners
 // --------------------------------------------------------------------------
 
@@ -192,6 +94,7 @@ function initEventListeners() {
   if (btnRerun) {
     btnRerun.addEventListener("click", runCustomAnalysis);
   }
+  document.getElementById("btn-remove-file").addEventListener("click", clearFileSelection);
 
   // Try a Review Box
   const btnPredictSingle = document.getElementById("btn-predict-single");
@@ -208,7 +111,7 @@ function initEventListeners() {
   const fileInput = document.getElementById("file-input");
 
   if (dropzone && fileInput) {
-    dropzone.addEventListener("click", () => fileInput.click());
+    document.getElementById("btn-browse").addEventListener("click", () => fileInput.click());
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
       dropzone.classList.add("dragover");
@@ -226,6 +129,7 @@ function initEventListeners() {
     fileInput.addEventListener("change", (e) => {
       if (e.target.files && e.target.files.length > 0) {
         handleFileUpload(e.target.files[0]);
+        fileInput.value = "";
       }
     });
   }
@@ -235,7 +139,11 @@ function initEventListeners() {
   const filterSent = document.getElementById("filter-sentiment");
   const filterCat = document.getElementById("filter-category");
 
-  if (searchInput) searchInput.addEventListener("input", applyTableFilters);
+  if (searchInput) searchInput.addEventListener("input", () => {
+    reviewRequest?.abort();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyTableFilters, 180);
+  });
   if (filterSent) filterSent.addEventListener("change", applyTableFilters);
   if (filterCat) filterCat.addEventListener("change", applyTableFilters);
 
@@ -246,16 +154,15 @@ function initEventListeners() {
     btnPrev.addEventListener("click", () => {
       if (currentPage > 1) {
         currentPage--;
-        renderTablePage();
+        fetchReviewPage();
       }
     });
   }
   if (btnNext) {
     btnNext.addEventListener("click", () => {
-      const maxPage = Math.ceil(filteredTableRows.length / rowsPerPage) || 1;
       if (currentPage < maxPage) {
         currentPage++;
-        renderTablePage();
+        fetchReviewPage();
       }
     });
   }
@@ -265,118 +172,201 @@ function initEventListeners() {
 // API Calls & Data Loading
 // --------------------------------------------------------------------------
 
+async function apiJson(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    const detail = typeof data?.detail === "string" ? data.detail : `Request failed (${response.status}).`;
+    throw Object.assign(new Error(detail), { status: response.status });
+  }
+  return data;
+}
+
+function setDatasetBusy(busy) {
+  datasetBusy = busy;
+  for (const id of ["btn-export-dashboard", "print-report"]) document.getElementById(id).disabled = !currentSessionId;
+  document.getElementById("btn-sample-data").disabled = busy;
+  document.getElementById("btn-browse").disabled = busy;
+  document.getElementById("btn-rerun-analysis").disabled = busy || !currentDetectedCols || (!currentUploadedId && currentSessionId !== "sample");
+  document.getElementById("columns-mapping-fields").inert = busy;
+  document.getElementById("analysis-engine").disabled = busy;
+  document.getElementById("btn-remove-file").disabled = busy;
+  document.getElementById("btn-export-csv").disabled = !currentSessionId;
+}
+
+function showAnalysis(data) {
+  currentSessionId = data.session_id;
+  currentAnalysis = data;
+  currentDetectedCols = data.detected_columns;
+  if (!currentUploadedId) currentAllColumns = data.detected_columns.all_columns || currentAllColumns;
+  const engineNames = {
+    fast: "English keyword matching",
+    transformer: "Transformer",
+    cached: "Precomputed sentiment",
+    mixed: "Precomputed or transformer results with keyword fallback"
+  };
+  updateFileStatus(data.filename, data.cleaning_summary, engineNames[data.engine]);
+  updateWorkspace(data);
+  renderDashboard(data.dashboard);
+}
+
 async function loadSampleDataset() {
+  if (datasetBusy) return;
+  setDatasetBusy(true);
   try {
-    updateCleaningStatus("Loading built-in sample dataset (1,000 reviews)...");
-    const res = await fetch("/api/sample");
-    if (!res.ok) throw new Error("Failed to load sample dataset");
-    const data = await res.json();
-    
-    currentSessionId = data.session_id;
+    updateCleaningStatus("Loading the sample dataset…");
+    const data = await apiJson("/api/sample?paginated=true");
     currentUploadedId = null;
     currentDetectedCols = data.detected_columns;
-    currentAllColumns = data.detected_columns.all_columns || [];
-    currentDashboardData = data.dashboard;
-
-    updateFileStatus(data.filename, data.cleaning_summary);
+    document.getElementById("upload-preview").hidden = true;
+    showAnalysis(data);
     populateDetectedColumnsUI(currentDetectedCols, currentAllColumns);
-    renderDashboard(data.dashboard);
-    triggerStatCounters();
-  } catch (err) {
-    console.error("Error loading sample dataset:", err);
-    alert("Could not load sample dataset: " + err.message);
+  } catch (error) {
+    updateCleaningStatus(error.message);
+    document.getElementById("workspace-status").textContent = error.message;
+  } finally {
+    setDatasetBusy(false);
   }
 }
 
 async function handleFileUpload(file) {
+  if (datasetBusy) return;
+  setDatasetBusy(true);
   try {
-    updateCleaningStatus(`Uploading ${file.name}...`);
+    if (file.size > 32 * 1024 * 1024) throw new Error("The file exceeds the 32 MB upload limit.");
+    updateCleaningStatus(`Uploading and validating ${file.name}…`);
     const formData = new FormData();
     formData.append("file", file);
-
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      body: formData
-    });
-
-    if (!res.ok) {
-      const errData = await res.json();
-      throw new Error(errData.detail || "Upload failed");
-    }
-
-    const data = await res.json();
+    const data = await uploadDataset(formData);
     currentUploadedId = data.upload_id;
-    currentSessionId = data.upload_id;
     currentAllColumns = data.columns;
     currentDetectedCols = data.detected_columns;
-
-    // Show Detected Columns Box
-    const colsBox = document.getElementById("columns-config-box");
-    if (colsBox) colsBox.classList.add("open");
-
+    document.getElementById("columns-config-box").classList.add("open");
     populateDetectedColumnsUI(currentDetectedCols, currentAllColumns);
-    updateCleaningStatus(`Uploaded ${file.name} (${data.total_rows} rows). Running analysis...`);
-
-    await runCustomAnalysis();
-  } catch (err) {
-    console.error("Upload error:", err);
-    alert("Error uploading file: " + err.message);
-    updateCleaningStatus("Upload failed.");
+    renderUploadPreview(file, data);
+    updateCleaningStatus("Dataset ready. Confirm the column mapping and select Analyze reviews.");
+  } catch (error) {
+    updateCleaningStatus(error.message);
+  } finally {
+    document.getElementById("upload-progress").hidden = true;
+    setDatasetBusy(false);
   }
 }
 
+function uploadDataset(formData) {
+  const progress = document.getElementById("upload-progress");
+  progress.hidden = false;
+  progress.removeAttribute("value");
+
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/upload");
+    request.responseType = "json";
+    request.upload.addEventListener("progress", event => {
+      if (!event.lengthComputable) return;
+      progress.max = event.total;
+      progress.value = event.loaded;
+    });
+    request.upload.addEventListener("load", () => {
+      progress.removeAttribute("value");
+      updateCleaningStatus("Validating the dataset…");
+    });
+    request.addEventListener("load", () => {
+      if (request.status >= 200 && request.status < 300 && request.response) resolve(request.response);
+      else reject(new Error(request.response?.detail || "Upload failed. Try the file again."));
+    });
+    request.addEventListener("error", () => reject(new Error("The upload connection failed. Try again.")));
+    request.send(formData);
+  });
+}
+
+function clearFileSelection() {
+  currentUploadedId = null;
+  document.getElementById("upload-preview").hidden = true;
+  document.getElementById("columns-config-box").classList.remove("open");
+  currentDetectedCols = currentAnalysis?.detected_columns || null;
+  currentAllColumns = currentDetectedCols?.all_columns || [];
+  if (currentDetectedCols) populateDetectedColumnsUI(currentDetectedCols, currentAllColumns);
+  updateCleaningStatus("Selected file removed.");
+  setDatasetBusy(false);
+  document.getElementById("btn-browse").focus();
+}
+
+function renderUploadPreview(file, data) {
+  const addCells = (row, values, tag) => {
+    values.forEach(value => {
+      const cell = document.createElement(tag);
+      cell.textContent = value ?? "—";
+      row.appendChild(cell);
+    });
+  };
+  const head = document.getElementById("upload-preview-head");
+  head.replaceChildren();
+  addCells(head, data.columns, "th");
+  const rows = document.getElementById("upload-preview-rows");
+  rows.replaceChildren();
+  data.preview.forEach(values => {
+    const row = rows.insertRow();
+    addCells(row, data.columns.map(column => values[column]), "td");
+  });
+  const missing = Object.values(data.missing_values).reduce((sum, count) => sum + count, 0);
+  const size = file.size >= 1048576 ? `${(file.size / 1048576).toFixed(1)} MB` : `${(file.size / 1024).toFixed(1)} KB`;
+  document.getElementById("upload-preview-summary").textContent =
+    `${file.name} · ${size} · ${data.total_rows.toLocaleString()} rows · ${data.columns.length} columns · ${missing.toLocaleString()} missing values · ${data.duplicate_rows.toLocaleString()} duplicate rows`;
+  document.getElementById("analysis-engine").value = data.total_rows >= 10000 ? "fast" : "auto";
+  document.getElementById("upload-preview").hidden = false;
+}
+
 async function runCustomAnalysis() {
-  if (!currentUploadedId && currentSessionId !== "sample") {
-    alert("Please upload a file or use the sample dataset.");
+  if (datasetBusy || (!currentUploadedId && currentSessionId !== "sample")) return;
+  const getColumn = id => document.getElementById(id).value || null;
+  const textColumn = getColumn("select-col-text");
+  if (!textColumn) {
+    updateCleaningStatus("Select the column containing your review text.");
+    document.getElementById("select-col-text").focus();
     return;
   }
-
-  const textCol = document.getElementById("select-col-text")?.value;
-  const labelCol = document.getElementById("select-col-label")?.value || null;
-  const ratingCol = document.getElementById("select-col-rating")?.value || null;
-  const dateCol = document.getElementById("select-col-date")?.value || null;
-  
-  const catSelects = document.querySelectorAll(".select-cat-col");
-  const catCols = Array.from(catSelects).map(s => s.value).filter(v => v && v !== "__none__");
-
-  const columnMapping = {
-    text_column: textCol,
-    label_column: labelCol === "__none__" ? null : labelCol,
-    rating_column: ratingCol === "__none__" ? null : ratingCol,
-    date_column: dateCol === "__none__" ? null : dateCol,
-    categorical_columns: catCols,
-    numeric_columns: currentDetectedCols?.numeric_columns || []
+  const mapping = {
+    text_column: textColumn,
+    label_column: getColumn("select-col-label"),
+    rating_column: getColumn("select-col-rating"),
+    date_column: getColumn("select-col-date"),
+    categorical_columns: Array.from(document.querySelectorAll(".select-cat-col"), select => select.value).filter(Boolean),
+    numeric_columns: currentDetectedCols.numeric_columns || []
   };
-
+  const uploadId = currentUploadedId || "sample";
+  setDatasetBusy(true);
   try {
-    updateCleaningStatus("Running AI sentiment analysis across all unique reviews...");
-    const res = await fetch("/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        upload_id: currentUploadedId || "sample",
-        column_mapping: columnMapping
-      })
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Analysis failed");
+    updateCleaningStatus("Starting analysis…");
+    try {
+      await apiJson("/api/analysis-jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          upload_id: uploadId,
+          column_mapping: mapping,
+          engine: currentUploadedId ? document.getElementById("analysis-engine").value : "auto"
+        })
+      });
+    } catch (error) {
+      if (error.status !== 409) throw error;
     }
 
-    const data = await res.json();
-    currentSessionId = data.session_id;
-    currentDetectedCols = data.detected_columns;
-    currentDashboardData = data.dashboard;
-
-    updateFileStatus(data.filename, data.cleaning_summary);
-    renderDashboard(data.dashboard);
-    triggerStatCounters();
-    
-    document.getElementById("summary-cards")?.scrollIntoView({ behavior: "smooth" });
-  } catch (err) {
-    console.error("Analysis error:", err);
-    alert("Analysis failed: " + err.message);
+    for (;;) {
+      const job = await apiJson(`/api/analysis-jobs/${encodeURIComponent(uploadId)}`);
+      if (job.state === "complete") {
+        showAnalysis(job.result);
+        location.hash = "overview";
+        break;
+      }
+      if (job.state === "failed") throw new Error(job.stage);
+      updateCleaningStatus(`${job.stage}…`);
+      await new Promise(resolve => setTimeout(resolve, 850));
+    }
+  } catch (error) {
+    updateCleaningStatus(error.message);
+  } finally {
+    setDatasetBusy(false);
   }
 }
 
@@ -411,6 +401,7 @@ async function predictSingleReview() {
     const scoreNeu = document.getElementById("score-neu");
     const scoreNeg = document.getElementById("score-neg");
 
+    document.getElementById("single-result-box").hidden = false;
     const sent = data.sentiment.toLowerCase();
     const confPct = Math.round(data.confidence * 1000) / 10;
     const posPct = Math.round((data.scores.positive || 0) * 1000) / 10;
@@ -431,6 +422,7 @@ async function predictSingleReview() {
 
     // Rotate Dial Gauge Needle (Matching Logo aesthetic)
     const needle = document.getElementById("gauge-needle-group");
+    needle.removeAttribute("visibility");
     if (needle) {
       if (sent === "positive") {
         needle.style.transform = "rotate(52deg)";
@@ -454,7 +446,7 @@ async function predictSingleReview() {
 // UI Rendering & Updates
 // --------------------------------------------------------------------------
 
-function updateFileStatus(filename, cleaningSummary) {
+function updateFileStatus(filename, cleaningSummary, engine) {
   const badge = document.getElementById("active-file-badge");
   const text = document.getElementById("cleaning-summary-text");
   if (badge) badge.textContent = `Loaded: ${filename}`;
@@ -463,7 +455,7 @@ function updateFileStatus(filename, cleaningSummary) {
     const total = cleaningSummary.total_rows || 0;
     const removed = cleaningSummary.rows_removed || 0;
     const missing = Object.values(cleaningSummary.missing_values_per_col || {}).reduce((a, b) => a + b, 0);
-    text.innerHTML = `Cleaning: <strong>${total.toLocaleString()}</strong> total rows &bull; <strong>${removed}</strong> removed &bull; <strong>${missing}</strong> missing values`;
+    text.textContent = `${total.toLocaleString()} rows · ${removed.toLocaleString()} empty reviews removed · ${missing.toLocaleString()} missing values${engine ? ` · ${engine}` : ""}`;
   }
 }
 
@@ -483,15 +475,16 @@ function populateDetectedColumnsUI(detected, allCols) {
 
     const label = document.createElement("label");
     label.textContent = labelText;
+    label.htmlFor = id;
     wrap.appendChild(label);
 
     const select = document.createElement("select");
     select.id = id;
 
-    if (allowNone) {
+    if (allowNone || !selectedValue) {
       const optNone = document.createElement("option");
-      optNone.value = "__none__";
-      optNone.textContent = "-- None / Not in dataset --";
+      optNone.value = "";
+      optNone.textContent = allowNone ? "None" : "Select a column";
       select.appendChild(optNone);
     }
 
@@ -504,7 +497,7 @@ function populateDetectedColumnsUI(detected, allCols) {
     });
 
     if (allowNone && !selectedValue) {
-      select.value = "__none__";
+      select.value = "";
     }
 
     wrap.appendChild(select);
@@ -517,7 +510,7 @@ function populateDetectedColumnsUI(detected, allCols) {
   container.appendChild(createSelectGroup("select-col-date", "Date / Timestamp Column", detected.date_column, true));
 
   const catCols = detected.categorical_columns || [];
-  catCols.slice(0, 3).forEach((c, idx) => {
+  [catCols[0], catCols[1], catCols[2]].forEach((c, idx) => {
     const group = createSelectGroup(`select-cat-${idx}`, `Categorical Column #${idx+1}`, c, true);
     group.querySelector("select").classList.add("select-cat-col");
     container.appendChild(group);
@@ -568,7 +561,7 @@ function renderDashboard(data) {
   renderAiInsights(data.ai_insights);
 
   // 4. Review Explorer Table
-  populateReviewTable(data.table_rows, data.display_columns);
+  populateReviewTable(data);
 }
 
 // --------------------------------------------------------------------------
@@ -595,7 +588,7 @@ function renderSentimentDistChart(data) {
       labels: data.labels,
       datasets: [{
         data: data.counts,
-        backgroundColor: ["#10b981", "#6366f1", "#f43f5e"],
+        backgroundColor: ["#10b981", "#dbb36e", "#f43f5e"],
         borderWidth: 2,
         borderColor: "rgba(13, 17, 39, 0.9)",
         hoverOffset: 6
@@ -611,6 +604,9 @@ function renderSentimentDistChart(data) {
             label: (ctx) => ` ${ctx.label}: ${ctx.raw.toLocaleString()} (${data.percentages[ctx.dataIndex]}%)`
           }
         }
+      },
+      onClick: (_event, items) => {
+        if (items.length) exploreSentiment(data.labels[items[0].index].toLowerCase());
       },
       cutout: "64%"
     }
@@ -632,7 +628,7 @@ function renderCategoricalCharts(catCharts) {
   // 1st Categorical Chart
   if (catCharts[0]) {
     box0.style.display = "flex";
-    document.getElementById("title-cat-0").textContent = `2. Sentiment by ${catCharts[0].column}`;
+    document.getElementById("title-cat-0").textContent = `Sentiment by ${catCharts[0].column}`;
     destroyChart("cat-0");
     const ctx0 = document.getElementById("chart-cat-0").getContext("2d");
     charts["cat-0"] = new Chart(ctx0, {
@@ -641,7 +637,7 @@ function renderCategoricalCharts(catCharts) {
         labels: catCharts[0].categories,
         datasets: [
           { label: "Positive %", data: catCharts[0].series.positive, backgroundColor: "#10b981", borderRadius: 4 },
-          { label: "Neutral %", data: catCharts[0].series.neutral, backgroundColor: "#6366f1", borderRadius: 4 },
+          { label: "Neutral %", data: catCharts[0].series.neutral, backgroundColor: "#dbb36e", borderRadius: 4 },
           { label: "Negative %", data: catCharts[0].series.negative, backgroundColor: "#f43f5e", borderRadius: 4 }
         ]
       },
@@ -663,7 +659,7 @@ function renderCategoricalCharts(catCharts) {
   // 2nd Categorical Chart
   if (catCharts[1]) {
     box1.style.display = "flex";
-    document.getElementById("title-cat-1").textContent = `3. Sentiment by ${catCharts[1].column}`;
+    document.getElementById("title-cat-1").textContent = `Sentiment by ${catCharts[1].column}`;
     destroyChart("cat-1");
     const ctx1 = document.getElementById("chart-cat-1").getContext("2d");
     charts["cat-1"] = new Chart(ctx1, {
@@ -672,7 +668,7 @@ function renderCategoricalCharts(catCharts) {
         labels: catCharts[1].categories,
         datasets: [
           { label: "Positive %", data: catCharts[1].series.positive, backgroundColor: "#10b981", borderRadius: 4 },
-          { label: "Neutral %", data: catCharts[1].series.neutral, backgroundColor: "#6366f1", borderRadius: 4 },
+          { label: "Neutral %", data: catCharts[1].series.neutral, backgroundColor: "#dbb36e", borderRadius: 4 },
           { label: "Negative %", data: catCharts[1].series.negative, backgroundColor: "#f43f5e", borderRadius: 4 }
         ]
       },
@@ -793,20 +789,20 @@ function renderHeatmap(data) {
   box.style.display = "flex";
 
   document.getElementById("title-heatmap").textContent = data.title;
-  let html = `<table class="matrix-table"><thead><tr><th>${data.col_y_name} \\ ${data.col_x_name}</th>`;
-  data.x_labels.forEach(x => { html += `<th>${x}</th>`; });
+  let html = `<table class="matrix-table"><thead><tr><th>${escapeHtml(data.col_y_name)} \\ ${escapeHtml(data.col_x_name)}</th>`;
+  data.x_labels.forEach(x => { html += `<th>${escapeHtml(x)}</th>`; });
   html += `</tr></thead><tbody>`;
 
   const maxVal = Math.max(...data.matrix.flat(), 1);
 
   data.y_labels.forEach((y, rowIdx) => {
-    html += `<tr><td style="font-weight:600; text-align:left; color:#c4b5fd;">${y}</td>`;
+    html += `<tr><td style="font-weight:600; text-align:left; color:#c4b5fd;">${escapeHtml(y)}</td>`;
     data.x_labels.forEach((x, colIdx) => {
       const val = data.matrix[rowIdx][colIdx] || 0;
       const intensity = (val / maxVal).toFixed(2);
       const bg = val === 0 ? "rgba(255, 255, 255, 0.02)" : `rgba(244, 63, 94, ${Math.max(0.18, intensity * 0.85)})`;
       const textColor = intensity > 0.4 ? "#ffffff" : "#fca5a5";
-      html += `<td style="background-color:${bg}; color:${textColor};" title="${val} negative reviews on ${y} - ${x}">${val}</td>`;
+      html += `<td style="background-color:${bg}; color:${textColor};" title="${val} negative reviews on ${escapeHtml(y)} - ${escapeHtml(x)}">${val}</td>`;
     });
     html += `</tr>`;
   });
@@ -881,7 +877,7 @@ function renderNumericCharts(numericList) {
   box.style.display = "flex";
 
   const item = numericList[0];
-  document.getElementById("title-numeric").textContent = `10. Average ${item.column} vs Sentiment`;
+  document.getElementById("title-numeric").textContent = `Average ${item.column} vs Sentiment`;
 
   destroyChart("numeric");
   const ctx = document.getElementById("chart-numeric").getContext("2d");
@@ -892,7 +888,7 @@ function renderNumericCharts(numericList) {
       datasets: [{
         label: `Mean ${item.column}`,
         data: item.averages,
-        backgroundColor: ["#10b981", "#6366f1", "#f43f5e"],
+        backgroundColor: ["#10b981", "#dbb36e", "#f43f5e"],
         borderRadius: 5
       }]
     },
@@ -938,79 +934,68 @@ function renderAiInsights(insights) {
 // Review Explorer Table
 // --------------------------------------------------------------------------
 
-function populateReviewTable(rows, displayCols) {
-  allTableRows = rows || [];
-  filteredTableRows = [...allTableRows];
+function populateReviewTable(data) {
   currentPage = 1;
+  maxPage = 1;
+  document.getElementById("table-search").value = "";
+  document.getElementById("filter-sentiment").value = "all";
 
-  const filterCat = document.getElementById("filter-category");
-  if (filterCat) {
-    filterCat.innerHTML = `<option value="all">All Segments / Platforms</option>`;
-    const candidateCol = displayCols.find(c => ["Window", "Platform", "Category", "_derived_category"].includes(c));
-    if (candidateCol) {
-      const distinctVals = [...new Set(allTableRows.map(r => r[candidateCol]).filter(Boolean))];
-      distinctVals.forEach(val => {
-        const opt = document.createElement("option");
-        opt.value = val;
-        opt.textContent = val;
-        filterCat.appendChild(opt);
-      });
-      filterCat.parentElement.style.display = "block";
-    } else {
-      filterCat.parentElement.style.display = "none";
-    }
-  }
+  const filter = document.getElementById("filter-category");
+  filter.replaceChildren(new Option(data.review_segment_column ? `All ${data.review_segment_column}` : "All segments", ""));
+  for (const segment of data.review_segments || []) filter.add(new Option(segment, segment));
+  filter.parentElement.style.display = data.review_segments?.length ? "" : "none";
 
-  const theadRow = document.getElementById("table-head-row");
-  theadRow.innerHTML = `
-    <th>#</th>
-    <th>Review</th>
-    <th>Predicted Sentiment</th>
-    <th>Confidence</th>
-  `;
-
-  const extraCols = displayCols.filter(c => !c.startsWith("_")).slice(0, 3);
-  extraCols.forEach(col => {
-    const th = document.createElement("th");
-    th.textContent = col;
-    theadRow.appendChild(th);
+  const head = document.getElementById("table-head-row");
+  const textColumn = currentDetectedCols?.text_column;
+  const columns = data.review_display_columns || data.display_columns.filter(column => column !== textColumn).slice(0, 3);
+  head.replaceChildren();
+  ["#", "Review", "Predicted sentiment", "Confidence", ...columns].forEach(label => {
+    const cell = document.createElement("th");
+    cell.textContent = label;
+    head.appendChild(cell);
   });
-
-  renderTablePage();
+  fetchReviewPage();
 }
 
 function applyTableFilters() {
-  const searchTerm = (document.getElementById("table-search")?.value || "").toLowerCase().trim();
-  const sentimentVal = document.getElementById("filter-sentiment")?.value || "all";
-  const catVal = document.getElementById("filter-category")?.value || "all";
-
-  filteredTableRows = allTableRows.filter(row => {
-    if (searchTerm && !row.review.toLowerCase().includes(searchTerm)) {
-      return false;
-    }
-    if (sentimentVal !== "all" && row.predicted_sentiment.toLowerCase() !== sentimentVal) {
-      return false;
-    }
-    if (catVal !== "all") {
-      const matchesAnyCol = Object.values(row).some(v => v === catVal);
-      if (!matchesAnyCol) return false;
-    }
-    return true;
-  });
-
   currentPage = 1;
-  renderTablePage();
+  fetchReviewPage();
 }
 
-function renderTablePage() {
+async function fetchReviewPage() {
+  if (!currentSessionId) return;
+  reviewRequest?.abort();
+  const request = new AbortController();
+  reviewRequest = request;
+  const query = new URLSearchParams({
+    session_id: currentSessionId,
+    page: currentPage,
+    page_size: rowsPerPage,
+    search: document.getElementById("table-search").value.trim().slice(0, 512),
+    segment: document.getElementById("filter-category").value
+  });
+  const sentiment = document.getElementById("filter-sentiment").value;
+  if (sentiment !== "all") query.set("sentiment", sentiment);
+
+  try {
+    const result = await apiJson(`/api/reviews?${query}`, { signal: request.signal });
+    if (request !== reviewRequest) return;
+    currentPage = result.page;
+    renderTablePage(result.rows, result.total);
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      document.getElementById("pagination-info").textContent = error.message;
+    }
+  }
+}
+
+function renderTablePage(pageItems, total) {
   const tbody = document.getElementById("table-body");
   if (!tbody) return;
   tbody.innerHTML = "";
 
-  const total = filteredTableRows.length;
   const startIdx = (currentPage - 1) * rowsPerPage;
   const endIdx = Math.min(startIdx + rowsPerPage, total);
-  const pageItems = filteredTableRows.slice(startIdx, endIdx);
 
   if (pageItems.length === 0) {
     tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4" style="color: #64748b;">No matching reviews found.</td></tr>`;
@@ -1026,7 +1011,7 @@ function renderTablePage() {
       let extraTds = "";
       extraColNames.forEach(colName => {
         const val = row[colName] !== undefined && row[colName] !== null ? row[colName] : "—";
-        extraTds += `<td>${val}</td>`;
+        extraTds += `<td>${escapeHtml(String(val))}</td>`;
       });
 
       tr.innerHTML = `
@@ -1040,7 +1025,7 @@ function renderTablePage() {
     });
   }
 
-  const maxPage = Math.ceil(total / rowsPerPage) || 1;
+  maxPage = Math.ceil(total / rowsPerPage) || 1;
   document.getElementById("pagination-info").textContent = total > 0 
     ? `Showing ${startIdx + 1} to ${endIdx} of ${total.toLocaleString()} entries`
     : "No entries to display";
@@ -1059,11 +1044,22 @@ function escapeHtml(str) {
 // Export Dashboard as Image / Snapshot
 // --------------------------------------------------------------------------
 
-function exportDashboardSnapshot() {
+async function exportDashboardSnapshot() {
   const element = document.getElementById("printable-dashboard");
-  if (!element || typeof html2canvas === "undefined") {
-    window.print();
-    return;
+  if (!element) return;
+  if (typeof html2canvas === "undefined") {
+    try {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/static/vendor/html2canvas.min.js";
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+      });
+    } catch {
+      window.print();
+      return;
+    }
   }
 
   const btn = document.getElementById("btn-export-dashboard");

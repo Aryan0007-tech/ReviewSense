@@ -11,8 +11,8 @@ import os
 import re
 import json
 import logging
+from threading import Lock
 from typing import List, Dict, Any, Tuple
-import numpy as np
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ReviewSenseModel")
@@ -41,6 +41,7 @@ class SentimentModelService:
     def __init__(self, model_name: str = MODEL_NAME):
         self.model_name = model_name
         self.pipeline = None
+        self.inference_lock = Lock()
         self.is_loaded = False
         self.load_error = None
         # Cache for unique texts -> result
@@ -74,8 +75,10 @@ class SentimentModelService:
         """Loads the Hugging Face transformer model pipeline."""
         if self.is_loaded or self.pipeline is not None:
             return True
+        if self.load_error:
+            return False
         try:
-            from transformers import pipeline, AutoModelForSequenceClassification, AutoTokenizer
+            from transformers import pipeline
             logger.info(f"Loading Hugging Face model: {self.model_name}...")
             # Use top_k=None to get probabilities for all classes
             self.pipeline = pipeline(
@@ -135,112 +138,55 @@ class SentimentModelService:
             "scores": scores
         }
 
+    @staticmethod
+    def _normalize_scores(outputs):
+        scores = dict.fromkeys(("positive", "neutral", "negative"), 0.0)
+        for item in outputs:
+            label = item["label"].lower()
+            scores[label] = round(float(item["score"]), 4)
+        best = max(scores, key=scores.get)
+        return {"sentiment": best, "confidence": scores[best], "scores": scores}
+
+    def analyze_texts(self, texts, mode="auto", batch_size=16):
+        """Score each distinct model input once, then restore row order."""
+        clean = [text.strip() if isinstance(text, str) else "" for text in texts]
+        if mode == "fast":
+            scores = {text: self._fallback_predict(text) for text in dict.fromkeys(clean)}
+            return [scores[text] for text in clean], "fast"
+
+        unknown = {text: text[:512] for text in dict.fromkeys(clean) if text not in self.cache}
+        by_input = {}
+        if unknown:
+            inputs = list(dict.fromkeys(unknown.values()))
+            with self.inference_lock:
+                if self.load_model():
+                    try:
+                        for start in range(0, len(inputs), batch_size):
+                            batch = inputs[start:start + batch_size]
+                            output = self.pipeline(batch, batch_size=batch_size)
+                            for text, labels in zip(batch, output, strict=True):
+                                by_input[text] = self._normalize_scores(labels)
+                    except Exception as exc:
+                        logger.warning("Transformer inference failed: %s", exc)
+        predicted = {text: by_input[truncated] for text, truncated in unknown.items() if truncated in by_input}
+        used_fallback = len(predicted) < len(unknown)
+        for text in unknown.keys() - predicted.keys():
+            predicted[text] = self._fallback_predict(text)
+        results = [self.cache[text] if text in self.cache else predicted[text] for text in clean]
+        if not unknown:
+            engine = "cached"
+        elif not used_fallback:
+            engine = "transformer"
+        else:
+            engine = "mixed" if by_input or len(unknown) < len(set(clean)) else "fast"
+        return results, engine
+
     def predict_single(self, text: str) -> Dict[str, Any]:
-        """Predict sentiment for a single review."""
-        cleaned = text.strip() if isinstance(text, str) else ""
-        if cleaned in self.cache:
-            return self.cache[cleaned]
-            
-        if self.load_model() and self.pipeline:
-            try:
-                # pipeline output is a list of dicts [{'label': 'positive', 'score': 0.9}, ...]
-                outputs = self.pipeline(cleaned[:512])
-                # Normalize label format
-                scores = {}
-                for item in outputs[0]:
-                    lbl = item["label"].lower()
-                    if "pos" in lbl:
-                        scores["positive"] = round(float(item["score"]), 4)
-                    elif "neg" in lbl:
-                        scores["negative"] = round(float(item["score"]), 4)
-                    else:
-                        scores["neutral"] = round(float(item["score"]), 4)
-                
-                # ensure all three exist
-                for k in ["positive", "neutral", "negative"]:
-                    if k not in scores:
-                        scores[k] = 0.0
-                        
-                best_label = max(scores, key=scores.get)
-                res = {
-                    "sentiment": best_label,
-                    "confidence": round(scores[best_label], 4),
-                    "scores": scores
-                }
-                self.cache[cleaned] = res
-                return res
-            except Exception as e:
-                logger.warning(f"Error predicting with HF model: {e}")
-                
-        # Fallback
-        res = self._fallback_predict(cleaned)
-        self.cache[cleaned] = res
-        return res
+        return self.analyze_texts([text])[0][0]
 
-    def predict_batch(self, texts: List[str], batch_size: int = 32) -> List[Dict[str, Any]]:
-        """
-        Run the model ONCE per unique review text and map results back to all rows.
-        This optimizes datasets with repeated reviews!
-        """
-        # Step 1: Find unique texts
-        unique_texts = list(set(t.strip() if isinstance(t, str) else "" for t in texts))
-        
-        # Step 2: Separate cached vs uncached
-        uncached = [t for t in unique_texts if t not in self.cache and len(t) > 0]
-        
-        # Try loading HF model
-        model_ready = self.load_model()
-        
-        if uncached:
-            logger.info(f"Predicting sentiment for {len(uncached)} unique reviews (total rows: {len(texts)})...")
-            if model_ready and self.pipeline:
-                try:
-                    for i in range(0, len(uncached), batch_size):
-                        batch = uncached[i:i+batch_size]
-                        # truncate if overly long
-                        truncated_batch = [t[:512] for t in batch]
-                        batch_outputs = self.pipeline(truncated_batch)
-                        for text_orig, outputs in zip(batch, batch_outputs):
-                            scores = {}
-                            for item in outputs:
-                                lbl = item["label"].lower()
-                                if "pos" in lbl:
-                                    scores["positive"] = round(float(item["score"]), 4)
-                                elif "neg" in lbl:
-                                    scores["negative"] = round(float(item["score"]), 4)
-                                else:
-                                    scores["neutral"] = round(float(item["score"]), 4)
-                            for k in ["positive", "neutral", "negative"]:
-                                if k not in scores:
-                                    scores[k] = 0.0
-                            best_label = max(scores, key=scores.get)
-                            self.cache[text_orig] = {
-                                "sentiment": best_label,
-                                "confidence": round(scores[best_label], 4),
-                                "scores": scores
-                            }
-                except Exception as e:
-                    logger.warning(f"Batch HF prediction failed, falling back: {e}")
-                    for t in uncached:
-                        if t not in self.cache:
-                            self.cache[t] = self._fallback_predict(t)
-            else:
-                for t in uncached:
-                    self.cache[t] = self._fallback_predict(t)
-                    
-            # Save updated cache to disk
-            self._save_disk_cache()
+    def predict_batch(self, texts: List[str], batch_size: int = 16) -> List[Dict[str, Any]]:
+        return self.analyze_texts(texts, batch_size=batch_size)[0]
 
-        # Step 3: Map results back to all rows
-        results = []
-        for t in texts:
-            cleaned = t.strip() if isinstance(t, str) else ""
-            if cleaned in self.cache:
-                results.append(self.cache[cleaned])
-            else:
-                results.append(self._fallback_predict(cleaned))
-                
-        return results
 
 # Singleton instance
 sentiment_service = SentimentModelService()

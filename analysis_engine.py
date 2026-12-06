@@ -31,8 +31,8 @@ def clean_text(raw_text: Any) -> str:
     text = re.sub(r'https?://\S+|www\.\S+', '', text)
     # Remove HTML tags
     text = re.sub(r'<.*?>', '', text)
-    # Strip non-alphanumeric except basic punctuation
-    text = re.sub(r'[^a-z0-9\s.,!?\'"-]', ' ', text)
+    # Strip non-alphanumeric except basic punctuation; preserve Unicode letters
+    text = re.sub(r'[^\w\s.,!?\'"-]', ' ', text)
     # Normalize whitespaces
     text = re.sub(r'\s+', ' ', text).strip()
     return text
@@ -89,7 +89,8 @@ def extract_top_keywords(texts: List[str], top_n: int = 10) -> List[Dict[str, An
 def compute_dashboard_metrics(
     df: pd.DataFrame,
     col_mapping: Dict[str, Any],
-    sentiment_results: List[Dict[str, Any]]
+    sentiment_results: List[Dict[str, Any]],
+    include_rows: bool = True,
 ) -> Dict[str, Any]:
     """Computes all summary cards, graph data payloads, takeaways, and AI insights."""
     text_col = col_mapping.get("text_column")
@@ -121,8 +122,8 @@ def compute_dashboard_metrics(
     avg_rating = None
     if rating_col and rating_col in df.columns:
         numeric_ratings = pd.to_numeric(df[rating_col], errors="coerce")
-        if numeric_ratings.notna().sum() > 0:
-            avg_rating = round(float(numeric_ratings.mean()), 2)
+        if numeric_ratings.between(1, 5).sum() > 0:
+            avg_rating = round(float(numeric_ratings[numeric_ratings.between(1, 5)].mean()), 2)
 
     summary_cards = {
         "total_reviews": total_reviews,
@@ -142,24 +143,24 @@ def compute_dashboard_metrics(
         "counts": [pos_count, neu_count, neg_count],
         "percentages": [pct_positive, pct_neutral, pct_negative],
         "colors": ["#10b981", "#64748b", "#ef4444"],
-        "takeaway": f"Positive reviews lead at {pct_positive}%, outnumbering negative feedback ({pct_negative}%) by {round(pos_count / max(neg_count, 1), 1)}x."
+        "takeaway": f"{pos_count:,} positive, {neu_count:,} neutral, and {neg_count:,} negative reviews."
     }
 
     # Derive Category if no category column is found
-    has_category_col = any("category" in str(c).lower() for c in cat_cols)
-    if not has_category_col:
+    category_col_name = next((c for c in cat_cols if "category" in str(c).lower() and df[c].notna().any()), None)
+    if category_col_name is None:
         df["_derived_category"] = df["_cleaned_text"].apply(derive_category_from_text)
         category_col_name = "_derived_category"
         if category_col_name not in cat_cols:
             cat_cols = [category_col_name] + [c for c in cat_cols if c != category_col_name]
-    else:
-        category_col_name = next(c for c in cat_cols if "category" in str(c).lower())
 
     # 2. Sentiment by Categorical Column (Stacked Bar, up to 4 columns)
     categorical_charts = []
     for c in cat_cols[:4]:
         clean_c_name = "Product Category (Auto-derived)" if c == "_derived_category" else str(c)
         val_counts = df[c].value_counts().head(8)
+        if val_counts.empty:
+            continue
         top_cats = val_counts.index.tolist()
         
         c_df = df[df[c].isin(top_cats)]
@@ -197,7 +198,8 @@ def compute_dashboard_metrics(
     # 3. Rating Distribution (if rating exists)
     rating_chart = None
     if rating_col and rating_col in df.columns:
-        valid_ratings = pd.to_numeric(df[rating_col], errors="coerce").dropna().astype(int)
+        ratings = pd.to_numeric(df[rating_col], errors="coerce")
+        valid_ratings = ratings[ratings.isin([1, 2, 3, 4, 5])].astype(int)
         if len(valid_ratings) > 0:
             r_counts = valid_ratings.value_counts().sort_index()
             r_labels = [f"{r} Star" for r in r_counts.index]
@@ -216,7 +218,7 @@ def compute_dashboard_metrics(
     if date_col and date_col in df.columns:
         try:
             df["_parsed_date"] = pd.to_datetime(df[date_col], errors="coerce")
-            valid_dates = df.dropna(subset=["_parsed_date"])
+            valid_dates = df.dropna(subset=["_parsed_date"]).copy()
             if len(valid_dates) > 5:
                 # Group by month or week
                 valid_dates["_period"] = valid_dates["_parsed_date"].dt.to_period("M").astype(str)
@@ -279,18 +281,18 @@ def compute_dashboard_metrics(
             # Reindex to ensure complete grid
             heat_matrix = heat_matrix.reindex(index=top_y, columns=top_x).fillna(0).astype(int)
             
-            max_cell = heat_matrix.stack().idxmax()
-            max_val = int(heat_matrix.loc[max_cell[0], max_cell[1]])
-            
-            heatmap_chart = {
-                "title": f"Negative Review Hotspots ({col_y} vs {col_x})",
-                "x_labels": [str(x) for x in top_x],
-                "y_labels": [str(y) for y in top_y],
-                "matrix": heat_matrix.values.tolist(),
-                "col_x_name": str(col_x).replace("_derived_category", "Category"),
-                "col_y_name": str(col_y).replace("_derived_category", "Category"),
-                "takeaway": f"Highest friction concentrated in '{max_cell[0]}' on '{max_cell[1]}' with {max_val} negative reviews."
-            }
+            if not sub_neg.empty:
+                max_cell = heat_matrix.stack().idxmax()
+                max_val = int(heat_matrix.loc[max_cell[0], max_cell[1]])
+                heatmap_chart = {
+                    "title": f"Negative Review Hotspots ({col_y} vs {col_x})",
+                    "x_labels": [str(x) for x in top_x],
+                    "y_labels": [str(y) for y in top_y],
+                    "matrix": heat_matrix.values.tolist(),
+                    "col_x_name": str(col_x).replace("_derived_category", "Category"),
+                    "col_y_name": str(col_y).replace("_derived_category", "Category"),
+                    "takeaway": f"Highest friction concentrated in '{max_cell[0]}' on '{max_cell[1]}' with {max_val} negative reviews."
+                }
 
     # 7. Confusion Matrix (Predicted vs Actual Labels)
     confusion_chart = None
@@ -331,11 +333,16 @@ def compute_dashboard_metrics(
     top_praises = extract_top_keywords(pos_texts, top_n=10)
     top_complaints = extract_top_keywords(neg_texts, top_n=10)
     
+    keyword_takeaways = []
+    if top_praises:
+        keyword_takeaways.append(f"Common praise mentions '{top_praises[0]['term']}'.")
+    if top_complaints:
+        keyword_takeaways.append(f"Common complaints mention '{top_complaints[0]['term']}'.")
     keywords_chart = {
         "title": "Top Customer Praises & Complaints",
         "praises": top_praises,
         "complaints": top_complaints,
-        "takeaway": f"Customers frequently praised '{top_praises[0]['term'] if top_praises else 'quality'}', while complaints focused on '{top_complaints[0]['term'] if top_complaints else 'issues'}'."
+        "takeaway": " ".join(keyword_takeaways) or "No recurring praise or complaint terms were found."
     }
 
     # 9. Numeric Column vs Sentiment
@@ -350,7 +357,7 @@ def compute_dashboard_metrics(
             if len(valid_num_df) > 10:
                 mean_by_sent = valid_num_df.groupby("predicted_sentiment")["_temp_num"].mean()
                 num_labels = ["positive", "neutral", "negative"]
-                vals = [round(float(mean_by_sent.get(k, 0.0)), 2) for k in num_labels]
+                vals = [round(float(mean_by_sent.get(k, 0.0)), 2) if np.isfinite(mean_by_sent.get(k, 0.0)) else 0.0 for k in num_labels]
                 numeric_charts.append({
                     "column": str(num_c),
                     "title": f"Average {num_c} by Sentiment",
@@ -373,8 +380,8 @@ def compute_dashboard_metrics(
         max_neg_idx = int(np.argmax(neg_series))
         worst_segment = f"{first_cat_chart['categories'][max_neg_idx]} ({first_cat_chart['column']})"
 
-    praises_top3 = [p["term"] for p in top_praises[:3]] or ["product quality", "fast delivery", "comfort"]
-    complaints_top3 = [c["term"] for c in top_complaints[:3]] or ["battery life", "sizing issues", "defects"]
+    praises_top3 = [p["term"] for p in top_praises[:3]]
+    complaints_top3 = [c["term"] for c in top_complaints[:3]]
 
     mismatch_str = ""
     if confusion_chart:
@@ -384,34 +391,20 @@ def compute_dashboard_metrics(
         mismatch_str = "No existing ground-truth sentiment labels were provided in this dataset."
 
     ai_insights = {
-        "overall_sentence": f"Out of {total_reviews:,} product reviews analyzed, overall consumer sentiment is predominantly positive at {pct_positive}%, with {pct_neutral}% neutral and {pct_negative}% negative remarks.",
+        "overall_sentence": f"Out of {total_reviews:,} product reviews analyzed, sentiment was {pct_positive}% positive, {pct_neutral}% neutral, and {pct_negative}% negative.",
         "best_performer": best_segment,
         "worst_performer": worst_segment,
         "top_3_praises": praises_top3,
         "top_3_complaints": complaints_top3,
         "label_mismatch": mismatch_str,
-        "recommendations": [
-            f"Prioritize quality control and merchant inspections in '{worst_segment}' to curtail the top complaint ('{complaints_top3[0]}').",
-            f"Highlight top-performing features ('{', '.join(praises_top3[:2])}') in product marketing copy and promotional listings on '{best_segment}'.",
-            "Establish automated alerts on returns and negative mentions to address product defects before reviews compound."
-        ]
+        "recommendations": (
+            [f"Investigate the causes of complaints mentioning '{complaints_top3[0]}', starting with '{worst_segment}'."] if complaints_top3 else []
+        ) + (
+            [f"Review what works well for '{', '.join(praises_top3[:2])}' and look for ways to repeat it."] if praises_top3 else []
+        )
     }
 
-    # Prepare preview rows for review table (columns to display)
     display_cols = [c for c in df.columns if not c.startswith("_") and c not in ["predicted_sentiment", "confidence"]]
-    table_rows = []
-    # Send all rows for client-side instant filtering & pagination
-    for idx, row in df.iterrows():
-        item = {
-            "id": int(idx),
-            "review": str(row[text_col]),
-            "predicted_sentiment": str(row["predicted_sentiment"]),
-            "confidence": float(row["confidence"])
-        }
-        for dc in display_cols:
-            val = row[dc]
-            item[dc] = None if pd.isna(val) else str(val)
-        table_rows.append(item)
 
     return {
         "summary_cards": summary_cards,
@@ -426,5 +419,22 @@ def compute_dashboard_metrics(
         "numeric_charts": numeric_charts,
         "ai_insights": ai_insights,
         "display_columns": display_cols,
-        "table_rows": table_rows
+        **({"table_rows": review_rows(df, text_col, display_cols)} if include_rows else {}),
     }
+
+
+def review_rows(df, text_col, display_cols):
+    """Serialize only the selected rows and keep field names from colliding with predictions."""
+    fields = [c for c in display_cols if c not in {"id", "review", "predicted_sentiment", "confidence"}]
+    columns = list(dict.fromkeys([text_col, "predicted_sentiment", "confidence", *fields]))
+    rows = []
+    for index, *values in df[columns].itertuples(name=None):
+        item = dict(zip(columns, values))
+        rows.append({
+            **{c: None if pd.isna(item[c]) else str(item[c]) for c in fields},
+            "id": int(index),
+            "review": str(item[text_col]),
+            "predicted_sentiment": str(item["predicted_sentiment"]),
+            "confidence": float(item["confidence"]),
+        })
+    return rows
