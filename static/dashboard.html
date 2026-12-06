@@ -28,7 +28,7 @@
 <div class="workspace-body">
 <header class="workspace-bar"><button type="button" id="side-toggle" aria-controls="side" aria-label="Toggle sidebar">☰</button><span>Workspace</span><span aria-hidden="true">/</span><strong id="breadcrumb">Overview</strong><span class="dataset-name" id="dataset-name" role="status">Loading dataset…</span></header>
 <main id="workspace-main" tabindex="-1"><div class="view-heading"><h1 id="view-title">Overview</h1><a class="btn btn-primary" id="upload-link" href="#upload">Upload dataset <span aria-hidden="true">↗</span></a></div>
-<p id="workspace-status" role="status"></p><div class="view" data-view="overview" hidden>    <section class="summary-cards-grid" id="summary-cards">
+<p id="workspace-status" role="status"></p><button type="button" id="retry-sample" class="btn btn-secondary" hidden>Retry sample dataset</button><div class="view" data-view="overview" hidden>    <section class="summary-cards-grid" id="summary-cards">
       <div class="stat-card" style="--stagger: 1">
         <div class="stat-icon icon-purple">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
@@ -466,5 +466,5 @@ Analyze reviews
         </button><button id="print-report" class="btn btn-secondary">Print / Save PDF</button></div>
 <article id="printable-dashboard" class="report-paper"><span class="report-brand">ReviewSense</span><h2>Customer review report</h2><p id="report-file"></p><div id="report-body"></div></article></div>
 </main></div>
-<script defer src="/static/aspects.js"></script><script defer src="/static/workspace.js"></script><script defer src="/static/app.js"></script>
+<script defer src="/static/aspects.js"></script><script defer src="/static/workspace.js"></script><script defer src="/static/app.js?v=demo2"></script>
 </body></html>

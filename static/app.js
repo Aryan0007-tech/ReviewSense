@@ -58,9 +58,11 @@ function initEventListeners() {
   const btnSample = document.getElementById("btn-sample-data");
   if (btnSample) {
     btnSample.addEventListener("click", () => {
-      loadSampleDataset();
+      loadSampleDataset(true);
     });
   }
+
+  document.getElementById("retry-sample").addEventListener("click", () => loadSampleDataset(true));
 
   // Export CSV Button
   const btnExportCsv = document.getElementById("btn-export-csv");
@@ -195,6 +197,7 @@ function setDatasetBusy(busy) {
 }
 
 function showAnalysis(data) {
+  document.getElementById("retry-sample").hidden = true;
   currentSessionId = data.session_id;
   currentAnalysis = data;
   currentDetectedCols = data.detected_columns;
@@ -210,21 +213,31 @@ function showAnalysis(data) {
   renderDashboard(data.dashboard);
 }
 
-async function loadSampleDataset() {
+async function loadSampleDataset(openOverview = false) {
   if (datasetBusy) return;
   setDatasetBusy(true);
+  const status = document.getElementById("workspace-status");
+  const retry = document.getElementById("retry-sample");
+  retry.hidden = true;
+  status.textContent = "Loading sample reviews…";
+  const slowLoad = setTimeout(() => {
+    status.textContent = "Still loading sample reviews. The server may be starting up.";
+  }, 5000);
   try {
     updateCleaningStatus("Loading the sample dataset…");
-    const data = await apiJson("/api/sample?paginated=true");
+    const data = await apiJson("/api/sample?paginated=true", {cache: "no-store"});
     currentUploadedId = null;
     currentDetectedCols = data.detected_columns;
     document.getElementById("upload-preview").hidden = true;
     showAnalysis(data);
     populateDetectedColumnsUI(currentDetectedCols, currentAllColumns);
+    if (openOverview) location.hash = "overview";
   } catch (error) {
-    updateCleaningStatus(error.message);
-    document.getElementById("workspace-status").textContent = error.message;
+    status.textContent = "Could not load the sample reviews. " + error.message;
+    updateCleaningStatus(status.textContent);
+    retry.hidden = false;
   } finally {
+    clearTimeout(slowLoad);
     setDatasetBusy(false);
   }
 }
